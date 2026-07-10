@@ -5,7 +5,7 @@ A tiny standalone Windows app that adds a **RECONNECT** button to the bottom-rig
 ## Download and install
 
 <p align="center">
-  <a href="https://github.com/Marsiqque/HDT-ReconnectTool-for-Battlegrounds/releases/download/v2.0.0/Hearthstone-Reconnect.zip">
+  <a href="https://github.com/Marsiqque/HDT-ReconnectTool-for-Battlegrounds/releases/download/v2.0.1/Hearthstone-Reconnect.zip">
     <img alt="Download Hearthstone Reconnect" src="https://img.shields.io/badge/DOWNLOAD-APP-D08A28?style=for-the-badge&logo=github&logoColor=white">
   </a>
 </p>

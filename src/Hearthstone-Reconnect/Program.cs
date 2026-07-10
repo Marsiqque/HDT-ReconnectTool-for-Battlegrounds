@@ -58,17 +58,22 @@ namespace HearthstoneReconnect
             ShowInTaskbar = false;
             TopMost = true;
             DoubleBuffered = true;
-            BackColor = Color.Magenta;
-            TransparencyKey = Color.Magenta;
+            BackColor = Color.FromArgb(20, 8, 3);
+            using(var shape = RoundedRectangle(new Rectangle(0, 0, Width, Height), 14))
+                Region = new Region(shape);
 
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Exit", null, delegate { Close(); });
+            var exitItem = menu.Items.Add("Exit Hearthstone Reconnect", null, delegate { Close(); });
+            exitItem.Font = new Font(exitItem.Font, FontStyle.Bold);
             _trayIcon = new NotifyIcon
             {
-                Icon = SystemIcons.Application,
+                Icon = SystemIcons.Shield,
                 Text = "Hearthstone Reconnect",
                 Visible = true,
-                ContextMenuStrip = menu
+                ContextMenuStrip = menu,
+                BalloonTipTitle = "Hearthstone Reconnect is running",
+                BalloonTipText = "The button will appear when Hearthstone is active. Right-click this icon to exit.",
+                BalloonTipIcon = ToolTipIcon.Info
             };
             _trayIcon.DoubleClick += delegate { LocateAndPlace(); };
 
@@ -104,7 +109,11 @@ namespace HearthstoneReconnect
                     TriggerReconnect();
             };
 
-            Shown += delegate { LocateAndPlace(); };
+            Shown += delegate
+            {
+                LocateAndPlace();
+                _trayIcon.ShowBalloonTip(2500);
+            };
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -114,8 +123,9 @@ namespace HearthstoneReconnect
             get
             {
                 const int WsExToolWindow = 0x00000080;
+                const int WsExNoActivate = 0x08000000;
                 var cp = base.CreateParams;
-                cp.ExStyle |= WsExToolWindow;
+                cp.ExStyle |= WsExToolWindow | WsExNoActivate;
                 return cp;
             }
         }
@@ -132,6 +142,7 @@ namespace HearthstoneReconnect
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.Clear(BackColor);
             var shadowRect = new Rectangle(4, 6, Width - 8, Height - 9);
             var outerRect = new Rectangle(2, 2, Width - 7, Height - 8);
             var innerRect = new Rectangle(7, 7, Width - 17, Height - 18);
@@ -179,11 +190,17 @@ namespace HearthstoneReconnect
                     e.Graphics.DrawPath(highlight, innerPath);
             }
 
-            using(var font = new Font("Georgia", _text.Length > 12 ? 10f : 14f, FontStyle.Bold, GraphicsUnit.Point))
+            using(var font = new Font("Georgia", StatusFontSize(), FontStyle.Bold, GraphicsUnit.Point))
             using(var shadow = new SolidBrush(Color.FromArgb(230, 35, 12, 5)))
             using(var foreground = new SolidBrush(Color.FromArgb(255, 255, 237, 184)))
             {
-                var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                var format = new StringFormat
+                {
+                    Alignment = StringAlignment.Center,
+                    LineAlignment = StringAlignment.Center,
+                    FormatFlags = StringFormatFlags.NoWrap,
+                    Trimming = StringTrimming.EllipsisCharacter
+                };
                 var textRect = new RectangleF(innerRect.X, innerRect.Y, innerRect.Width, innerRect.Height);
                 var shadowTextRect = new RectangleF(textRect.X + 1, textRect.Y + 2, textRect.Width, textRect.Height);
                 e.Graphics.DrawString(_text, font, shadow, shadowTextRect, format);
@@ -227,16 +244,22 @@ namespace HearthstoneReconnect
         private void LocateAndPlace()
         {
             IntPtr handle = FindHearthstoneWindow();
-            NativeMethods.Rect rect;
-            if(handle == IntPtr.Zero || NativeMethods.IsIconic(handle) || !NativeMethods.GetWindowRect(handle, out rect))
+            NativeMethods.Rect client;
+            var origin = new NativeMethods.NativePoint();
+            IntPtr foreground = NativeMethods.GetForegroundWindow();
+            bool gameIsActive = foreground == handle || foreground == Handle;
+            if(handle == IntPtr.Zero || !gameIsActive || NativeMethods.IsIconic(handle) ||
+                !NativeMethods.GetClientRect(handle, out client) || !NativeMethods.ClientToScreen(handle, ref origin))
             {
                 if(Visible)
                     Hide();
                 return;
             }
 
-            int x = Math.Max(rect.Left, rect.Right - Width - GameMargin);
-            int y = Math.Max(rect.Top, rect.Bottom - Height - GameMargin);
+            int clientRight = origin.X + client.Right - client.Left;
+            int clientBottom = origin.Y + client.Bottom - client.Top;
+            int x = Math.Max(origin.X, clientRight - Width - GameMargin);
+            int y = Math.Max(origin.Y, clientBottom - Height - GameMargin);
             if(Location.X != x || Location.Y != y)
                 Location = new Point(x, y);
             if(!Visible)
@@ -259,6 +282,17 @@ namespace HearthstoneReconnect
                 }
             }
             return IntPtr.Zero;
+        }
+
+        private float StatusFontSize()
+        {
+            if(_text == "RECONNECT")
+                return 14f;
+            if(_text == "RECONNECTING")
+                return 10.5f;
+            if(_text == "DISCONNECTING")
+                return 9.5f;
+            return 9.5f;
         }
 
         private static GraphicsPath RoundedRectangle(Rectangle rectangle, int radius)
@@ -396,9 +430,23 @@ namespace HearthstoneReconnect
             public int Bottom;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct NativePoint
+        {
+            public int X;
+            public int Y;
+        }
+
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool GetWindowRect(IntPtr window, out Rect rectangle);
+        internal static extern bool GetClientRect(IntPtr window, out Rect rectangle);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool ClientToScreen(IntPtr window, ref NativePoint point);
+
+        [DllImport("user32.dll")]
+        internal static extern IntPtr GetForegroundWindow();
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
